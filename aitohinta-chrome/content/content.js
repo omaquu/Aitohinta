@@ -61,6 +61,48 @@
     };
   }
 
+  // Offer a manual search only when a single product has an unambiguous barcode.
+  function barcodeLookupLink() {
+    let code = "";
+    for (const script of document.querySelectorAll('script[type="application/ld+json"]')) {
+      let data;
+      try {
+        data = JSON.parse(script.textContent);
+      } catch {
+        continue;
+      }
+
+      for (const root of [data].flat()) {
+        for (const item of [root, root?.["@graph"]].flat()) {
+          const types = [item?.["@type"]].flat();
+          if (types.includes("ProductGroup")) return "";
+          if (!types.includes("Product")) continue;
+          if (code) return "";
+
+          for (const key of ["gtin13", "gtin12", "gtin"]) {
+            for (const value of [item[key]].flat()) {
+              if (value == null) continue;
+              if (typeof value !== "string" && typeof value !== "number") return "";
+              const digits = String(value).trim();
+              if (!/^\d{12,13}$/.test(digits) || /^0+$/.test(digits)) return "";
+              if (key !== "gtin" && key !== "gtin" + digits.length) return "";
+
+              const ean = digits.padStart(13, "0");
+              if (code && code !== ean) return "";
+              code = ean;
+            }
+          }
+          if (!code) return "";
+        }
+      }
+    }
+
+    if (!code) return "";
+    const sum = [...code].reduce((total, digit, i) => total + Number(digit) * (i % 2 ? 3 : 1), 0);
+    if (sum % 10 !== 0) return "";
+    return `<a class="hf-alt-btn" href="https://priceinfo.fi/search?q=${code}" target="_blank" rel="noopener noreferrer">Hae EAN-koodilla ${code} · PriceInfo.fi ↗</a>`;
+  }
+
   function log(...args) {
     console.log("[Aitohinta]", ...args);
   }
@@ -796,6 +838,7 @@
               <a class="hf-alt-btn" href="${esc(extUrls.hintafi)}" target="_blank" rel="noopener noreferrer">🔍 Hinta.fi ➔</a>
               <a class="hf-alt-btn" href="${esc(extUrls.hintaopas)}" target="_blank" rel="noopener noreferrer">🔍 Hintaopas.fi ➔</a>
               <a class="hf-alt-btn" href="${esc(extUrls.vertaa)}" target="_blank" rel="noopener noreferrer">🔍 Vertaa.fi ➔</a>
+              ${barcodeLookupLink()}
             </div>
           </div>
         `;
@@ -887,6 +930,7 @@
             <a class="hf-alt-btn" href="${esc(extUrls.hintafi)}" target="_blank" rel="noopener noreferrer">🔍 Hinta.fi ➔</a>
             <a class="hf-alt-btn" href="${esc(extUrls.hintaopas)}" target="_blank" rel="noopener noreferrer">🔍 Hintaopas.fi ➔</a>
             <a class="hf-alt-btn" href="${esc(extUrls.vertaa)}" target="_blank" rel="noopener noreferrer">🔍 Vertaa.fi ➔</a>
+            ${barcodeLookupLink()}
           </div>
         </div>
       `;
